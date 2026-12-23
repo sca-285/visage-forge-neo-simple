@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import cv2  # noqa: E402
 
-from lib_visage import models, safety  # noqa: E402
+from lib_visage_simple import models, safety  # noqa: E402
 
 
 def main():

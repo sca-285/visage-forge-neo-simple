@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from lib_visage import presets  # noqa: E402
+from lib_visage_simple import presets  # noqa: E402
 
 FORGE = ("modules_forge", "modules_forge.presets", "modules_forge.main_entry")
 

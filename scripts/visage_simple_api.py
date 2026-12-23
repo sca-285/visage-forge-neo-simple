@@ -1,15 +1,15 @@
 """Visage REST API (enabled when Forge runs with --api).
 
-POST /visage/v1/swap        {source_image | face_model, target_image, options} -> {image, message, faces_found, swapped}
-POST /visage/v1/restore     {image, options}                                   -> {image, message}
-POST /visage/v1/detect      {image, detector?, threshold?, classify?}          -> {faces: [...]}
-POST /visage/v1/facemodels  {name, images: [...], face_index?}                 -> {path}
-GET  /visage/v1/facemodels                                                     -> {face_models: [...]}
-GET  /visage/v1/models                                                         -> {models: [...], device, backend, providers, active_provider, note}
-POST /visage/v1/unload                                                         -> {unloaded}
+POST /visage-simple/v1/swap        {source_image | face_model, target_image, options} -> {image, message, faces_found, swapped}
+POST /visage-simple/v1/restore     {image, options}                                   -> {image, message}
+POST /visage-simple/v1/detect      {image, detector?, threshold?, classify?}          -> {faces: [...]}
+POST /visage-simple/v1/facemodels  {name, images: [...], face_index?}                 -> {path}
+GET  /visage-simple/v1/facemodels                                                     -> {face_models: [...]}
+GET  /visage-simple/v1/models                                                         -> {models: [...], device, backend, providers, active_provider, note}
+POST /visage-simple/v1/unload                                                         -> {unloaded}
 
 Images are base64 (PNG/JPEG, optionally as data URLs). `options` takes the same
-field names as lib_visage.pipeline.Options.
+field names as lib_visage_simple.pipeline.Options.
 """
 
 import os
@@ -25,8 +25,8 @@ from pydantic import BaseModel
 
 from modules import script_callbacks
 
-from lib_visage import __version__, analysis, facemodel, models, pipeline, runtime
-from lib_visage import forge as vf
+from lib_visage_simple import __version__, analysis, facemodel, models, pipeline, runtime
+from lib_visage_simple import forge as vf
 
 
 class SwapRequest(BaseModel):
@@ -83,7 +83,7 @@ def _guard(fn):
 
 
 def mount(_demo, app: FastAPI):
-    @app.get("/visage/v1/models")
+    @app.get("/visage-simple/v1/models")
     def list_models():
         vf.apply_settings()
         return {
@@ -100,12 +100,12 @@ def mount(_demo, app: FastAPI):
             ],
         }
 
-    @app.get("/visage/v1/facemodels")
+    @app.get("/visage-simple/v1/facemodels")
     def list_face_models():
         vf.apply_settings()
         return {"face_models": vf.face_model_choices()}
 
-    @app.post("/visage/v1/facemodels")
+    @app.post("/visage-simple/v1/facemodels")
     def build_face_model(req: FaceModelRequest):
         def run():
             vf.apply_settings()
@@ -118,7 +118,7 @@ def mount(_demo, app: FastAPI):
 
         return _guard(run)
 
-    @app.post("/visage/v1/swap")
+    @app.post("/visage-simple/v1/swap")
     def swap(req: SwapRequest):
         def run():
             vf.apply_settings()
@@ -140,7 +140,7 @@ def mount(_demo, app: FastAPI):
 
         return _guard(run)
 
-    @app.post("/visage/v1/restore")
+    @app.post("/visage-simple/v1/restore")
     def restore(req: RestoreRequest):
         def run():
             vf.apply_settings()
@@ -150,7 +150,7 @@ def mount(_demo, app: FastAPI):
 
         return _guard(run)
 
-    @app.post("/visage/v1/detect")
+    @app.post("/visage-simple/v1/detect")
     def detect(req: DetectRequest):
         def run():
             vf.apply_settings()
@@ -167,7 +167,7 @@ def mount(_demo, app: FastAPI):
 
         return _guard(run)
 
-    @app.post("/visage/v1/unload")
+    @app.post("/visage-simple/v1/unload")
     def unload():
         return {"unloaded": runtime.unload()}
 

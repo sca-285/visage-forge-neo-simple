@@ -6,10 +6,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from lib_visage import refine_args  # noqa: E402
-from lib_visage.refine_args import FROM_PICTURE  # noqa: E402
+from lib_visage_simple import refine_args  # noqa: E402
+from lib_visage_simple.refine_args import FROM_PICTURE  # noqa: E402
 
-PANEL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib_visage", "panel.py")
+PANEL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib_visage_simple", "panel.py")
 
 PRESET = {"sampler": "Euler", "scheduler": "Simple", "steps": 8, "cfg": 1.0, "dcfg": 3.0}
 INFO = {"Prompt": "a portrait, soft light", "Negative prompt": "blurry", "Steps": "30", "Sampler": "DPM++ 2M",

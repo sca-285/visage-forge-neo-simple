@@ -2,7 +2,7 @@
 
 Rules (learned from other face swap extensions breaking Forge installs):
   * never install, uninstall or replace anything in Forge's venv;
-  * the onnxruntime builds Visage needs go into <extension>/runtime (lib_visage/ortenv.py);
+  * the onnxruntime builds Visage needs go into <extension>/runtime (lib_visage_simple/ortenv.py);
   * no insightface, no compilers, no pkg_resources.
 """
 
@@ -17,9 +17,9 @@ _ROOT = os.path.dirname(os.path.abspath(__file__))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from lib_visage import ortenv  # noqa: E402
+from lib_visage_simple import ortenv  # noqa: E402
 
-TAG = "[Visage]"
+TAG = "[Visage Simple]"
 
 
 def has_nvidia() -> bool:
@@ -75,7 +75,7 @@ def main():
         return
     if not ortenv.venv_has_onnxruntime() and not ortenv.installed("cpu"):
         ortenv.install("cpu", "onnxruntime")
-    if opts.get("visage_device") == "GPU":
+    if opts.get("visage_simple_device") == "GPU":
         rocm = "+rocm" in torch_version()
         package = ortenv.gpu_package(nvidia=has_nvidia() and not rocm, cuda_major=torch_cuda_major(), rocm=rocm)
         if not ortenv.installed("gpu", package):

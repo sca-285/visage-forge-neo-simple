@@ -332,11 +332,11 @@ def backend() -> str:
 def note(nvidia: bool = False) -> str | None:
     """Something the user should know about the device choice, or None."""
     if device == "GPU" and "gpu" in _notes:
-        return "Visage: " + _notes["gpu"] + "."
+        return "Visage Simple: " + _notes["gpu"] + "."
     if device == "GPU" and not gpu_package:
-        return "Visage: no supported GPU was found; using the CPU."
+        return "Visage Simple: no supported GPU was found; using the CPU."
     if device == "CPU" and nvidia:
-        return "Visage runs on the CPU. To use the GPU, set Settings → Visage → Device to GPU."
+        return "Visage Simple runs on the CPU. To use the GPU, set Settings → Visage Simple → Device to GPU."
     return None
 
 

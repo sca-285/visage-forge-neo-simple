@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from lib_visage import analysis, facemodel, geometry, masks, models, onnxread, pipeline, swapper  # noqa: E402
+from lib_visage_simple import analysis, facemodel, geometry, masks, models, onnxread, pipeline, swapper  # noqa: E402
 
 MODELS = os.environ.get("VISAGE_MODELS_DIR")
 IMAGES = os.environ.get("VISAGE_TEST_IMAGES")
@@ -78,7 +78,7 @@ def test_restore_guard_picks_largest_safe_visibility():
 
 
 def test_gpu_package(monkeypatch):
-    from lib_visage import ortenv
+    from lib_visage_simple import ortenv
 
     monkeypatch.delenv("VISAGE_ORT_PACKAGE", raising=False)
     monkeypatch.setattr(sys, "platform", "win32")
@@ -90,7 +90,7 @@ def test_gpu_package(monkeypatch):
 
 
 def test_device_defaults_to_cpu_and_notes(monkeypatch):
-    from lib_visage import runtime
+    from lib_visage_simple import runtime
 
     monkeypatch.setattr(runtime, "stop_worker", lambda: None)
     runtime.configure("nonsense", None)
@@ -103,7 +103,7 @@ def test_device_defaults_to_cpu_and_notes(monkeypatch):
 
 
 def test_remote_session_forwards_calls():
-    from lib_visage import runtime
+    from lib_visage_simple import runtime
 
     class FakeWorker:
         def __init__(self):
@@ -129,7 +129,7 @@ def test_remote_session_forwards_calls():
 def test_worker_matches_in_process():
     """Runs the venv's onnxruntime in the worker process and compares it with the in-process session."""
     ort = pytest.importorskip("onnxruntime")
-    from lib_visage import runtime
+    from lib_visage_simple import runtime
 
     models.set_models_dir(MODELS)
     path = models.local_path("arcface_w600k_r50")
@@ -248,7 +248,7 @@ def setup_models():
 
 @needs_models
 def test_preview_annotates(setup_models):
-    from lib_visage import preview
+    from lib_visage_simple import preview
 
     img = _load("group.jpg")
     out, md = preview.annotate(img, highlight=[0])
@@ -288,7 +288,7 @@ def test_swap_moves_identity(setup_models, key, min_sim):
 
 
 def test_sfw_skip_and_blur(monkeypatch):
-    from lib_visage import safety
+    from lib_visage_simple import safety
 
     frame = (np.random.default_rng(3).random((64, 64, 3)) * 255).astype(np.uint8)
     ident = facemodel.Identity(np.ones(512, np.float32))
@@ -302,7 +302,7 @@ def test_sfw_skip_and_blur(monkeypatch):
 
 
 def test_sfw_off_never_loads_models(monkeypatch):
-    from lib_visage import safety
+    from lib_visage_simple import safety
 
     def boom(*a, **k):
         raise AssertionError("SFW models must not run when the filter is off")
@@ -315,7 +315,7 @@ def test_sfw_off_never_loads_models(monkeypatch):
 
 
 def test_every_model_has_a_pinned_hash():
-    from lib_visage.hashes import MODEL_HASHES
+    from lib_visage_simple.hashes import MODEL_HASHES
 
     missing = [k for k in models.REGISTRY if k not in MODEL_HASHES]
     assert not missing, missing

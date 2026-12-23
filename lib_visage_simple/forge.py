@@ -20,7 +20,7 @@ from modules import paths, shared
 
 from . import facemodel, models, ortenv, pipeline, presets, runtime
 
-SECTION = ("visage", "Visage")
+SECTION = ("visage_simple", "Visage Simple")
 
 SWAPPERS = models.keys_of("swapper")
 DETECTORS = models.keys_of("detector")
@@ -40,24 +40,24 @@ def register_settings():
             opt = opt.info(info)
         shared.opts.add_option(key, opt)
 
-    add("visage_models_dir", "", "Models folder", info=f"empty = {os.path.join(paths.models_path, 'visage')}")
-    add("visage_auto_download", True, "Download missing models automatically")
-    add("visage_device", "CPU", "Device", gr.Radio, {"choices": list(runtime.DEVICES)}, onchange=apply_settings,
+    add("visage_simple_models_dir", "", "Models folder", info=f"empty = {os.path.join(paths.models_path, 'visage')}")
+    add("visage_simple_auto_download", True, "Download missing models automatically")
+    add("visage_simple_device", "CPU", "Device", gr.Radio, {"choices": list(runtime.DEVICES)}, onchange=apply_settings,
         info="CPU works everywhere and leaves the VRAM to the model. GPU is about 5x faster on an RTX 2070: "
              "Visage downloads its own onnxruntime GPU build into the extension folder (Forge's venv is not touched) "
              "and runs it in a separate process that uses a few hundred MB of VRAM")
-    add("visage_unload_after", False, "Unload Visage models after every generation", info="frees VRAM at the cost of reload time")
-    add("visage_report_similarity", True, "Print how closely each swapped face matches its source (ArcFace)")
-    add("visage_save_original", False, "Also save the image before Visage processing (suffix -before-visage)")
-    add("visage_sfw_mode", "off", "Optional SFW filter", gr.Dropdown, {"choices": ["off", "skip", "blur"]},
+    add("visage_simple_unload_after", False, "Unload Visage models after every generation", info="frees VRAM at the cost of reload time")
+    add("visage_simple_report_similarity", True, "Print how closely each swapped face matches its source (ArcFace)")
+    add("visage_simple_save_original", False, "Also save the image before Visage processing (suffix -before-visage-simple)")
+    add("visage_simple_sfw_mode", "off", "Optional SFW filter", gr.Dropdown, {"choices": ["off", "skip", "blur"]},
         info="off = no check (default) · skip = leave NSFW images untouched · blur = blur NSFW results. Models download only when enabled")
-    add("visage_default_swapper", "hyperswap_1a_256", "Default swapper", gr.Dropdown, {"choices": SWAPPERS})
+    add("visage_simple_default_swapper", "hyperswap_1a_256", "Default swapper", gr.Dropdown, {"choices": SWAPPERS})
 
 
 def apply_settings():
     models.set_models_dir(models_root())
-    models.allow_download = bool(getattr(shared.opts, "visage_auto_download", True))
-    device = getattr(shared.opts, "visage_device", "CPU") or "CPU"
+    models.allow_download = bool(getattr(shared.opts, "visage_simple_auto_download", True))
+    device = getattr(shared.opts, "visage_simple_device", "CPU") or "CPU"
     package = gpu_package()
     runtime.configure(device, package)
     if runtime.device == "GPU" and package and not ortenv.installed("gpu", package):
@@ -96,13 +96,13 @@ def device_note() -> str | None:
 
 
 def sfw_mode() -> str:
-    mode = getattr(shared.opts, "visage_sfw_mode", "off") if hasattr(shared, "opts") else "off"
+    mode = getattr(shared.opts, "visage_simple_sfw_mode", "off") if hasattr(shared, "opts") else "off"
     return mode if mode in ("off", "skip", "blur") else "off"
 
 
 def models_root() -> str:
-    cmd = getattr(shared.cmd_opts, "visage_models_dir", None)
-    opt = getattr(shared.opts, "visage_models_dir", "") if hasattr(shared, "opts") else ""
+    cmd = getattr(shared.cmd_opts, "visage_simple_models_dir", None)
+    opt = getattr(shared.opts, "visage_simple_models_dir", "") if hasattr(shared, "opts") else ""
     return cmd or opt or os.path.join(paths.models_path, "visage")
 
 
@@ -281,7 +281,7 @@ def picture_infotext(image: Image.Image) -> dict:
         text, _ = images.read_info_from_image(image)
         return infotext_utils.parse_generation_parameters(text) if text else {}
     except Exception as e:
-        print(f"[Visage] could not read the picture's generation info: {e}")
+        print(f"[Visage Simple] could not read the picture's generation info: {e}")
         return {}
 
 
@@ -350,7 +350,7 @@ def refine(settings: RefineSettings, image: Image.Image, face_mask: np.ndarray, 
     )))
     i2i.scripts = None
     i2i.script_args = []
-    i2i._visage_nested = True
+    i2i._visage_simple_nested = True
     try:
         processed = process_images(i2i)
     finally:

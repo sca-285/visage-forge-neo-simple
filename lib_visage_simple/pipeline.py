@@ -50,7 +50,7 @@ class Options:
     restore_guard: float = 0.0  # max identity drop the restorer may cause; lowers its visibility past that (0 = off)
 
     report_similarity: bool = False  # measure ArcFace similarity of each result face to its source
-    sfw: str = "off"  # off | skip | blur - optional SFW filter, see lib_visage/safety.py
+    sfw: str = "off"  # off | skip | blur - optional SFW filter, see lib_visage_simple/safety.py
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "Options":

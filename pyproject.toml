@@ -1,13 +1,13 @@
 [project]
-name = "visage-forge-neo"
-version = "0.6.2"
+name = "visage-forge-neo-simple"
+version = "0.1.0"
 requires-python = ">=3.11"
 
 [tool.ruff]
 line-length = 140
 
 [tool.ruff.lint.per-file-ignores]
-# scripts put the extension root on sys.path before importing lib_visage
+# scripts put the extension root on sys.path before importing lib_visage_simple
 "scripts/*.py" = ["E402"]
 
 [tool.pytest.ini_options]

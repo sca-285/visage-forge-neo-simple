@@ -71,7 +71,7 @@ def install(flavour: str, package: str, log=print) -> None:
         target = path(flavour)
         staging = target + ".partial"
         shutil.rmtree(staging, ignore_errors=True)
-        log(f"[Visage] Installing {package} into {target} (Forge's venv is not touched)...")
+        log(f"[Visage Simple] Installing {package} into {target} (Forge's venv is not touched)...")
         cmd = [sys.executable, "-m", "pip", "install", "--no-deps", "--no-warn-script-location",
                "--disable-pip-version-check", "--target", staging, package]
         try:
@@ -84,11 +84,11 @@ def install(flavour: str, package: str, log=print) -> None:
             shutil.rmtree(target, ignore_errors=True)
             os.replace(staging, target)
             _state.pop(flavour, None)
-            log(f"[Visage] {package} is ready.")
+            log(f"[Visage Simple] {package} is ready.")
         except Exception as e:
             shutil.rmtree(staging, ignore_errors=True)
             _state[flavour] = f"error: {e}"
-            log(f"[Visage] Could not install {package}: {e}")
+            log(f"[Visage Simple] Could not install {package}: {e}")
             raise
 
 

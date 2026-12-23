@@ -223,7 +223,7 @@ def _download(url: str, path: str, progress=None, expected: tuple[str, int] | No
     part = path + ".part"
     name = os.path.basename(path)
     req = urllib.request.Request(url, headers={"User-Agent": "visage-forge-neo"})
-    print(f"[Visage] Downloading {name} ...")
+    print(f"[Visage Simple] Downloading {name} ...")
     try:
         digest = hashlib.sha256()
         with urllib.request.urlopen(req, timeout=60) as resp, open(part, "wb") as out:
@@ -240,7 +240,7 @@ def _download(url: str, path: str, progress=None, expected: tuple[str, int] | No
                 if total:
                     pct = done * 100 // total
                     if pct != last and pct % 10 == 0:
-                        print(f"[Visage]   {name}: {pct}% of {total >> 20} MB")
+                        print(f"[Visage Simple]   {name}: {pct}% of {total >> 20} MB")
                         last = pct
                     if progress is not None:
                         progress(done / total, desc=f"Downloading {name}")
