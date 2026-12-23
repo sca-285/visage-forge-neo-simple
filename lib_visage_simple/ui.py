@@ -1,4 +1,5 @@
-"""The Visage Simple panel: one column of sections in processing order next to a test image.
+"""The Visage Simple panel: source and test image side by side, presets, then one row of tabs. No nested accordions,
+because the panel usually sits in a column about 700 px wide.
 
 Every setting of the original panel is here, under the same name and with the same values. The names, presets,
 fixes and checks are in looks.py; this file only builds the components and wires them.
@@ -23,6 +24,10 @@ from .panel import ARG_KEYS, EXTRAS_DEFAULTS, build_options, similarity_note, st
 from .refine_args import FROM_PICTURE
 
 PRESET_FILE = os.path.join(paths.data_path, "visage-simple-presets.json")
+
+PICTURE = 240  # px, height of the source and test pictures
+CHECKBOXES = ("mask_occlusion", "keep_mouth", "color_match", "refine", "swap_generated", "swap_init", "try_rotations",
+              "mask_box", "mask_model", "mask_region", "face_boost", "refine_reswap")
 
 # "txt2img" / "img2img" -> the last generated picture, before any swap (set by scripts/visage_simple.py)
 last_image: dict[str, np.ndarray] = {}
@@ -60,9 +65,9 @@ def _checks_html(rows) -> str:
     return "<ul class='vs-checks'>" + "".join(f"<li class='{'ok' if ok else 'warn'}'>{esc(text)}</li>" for ok, text in rows) + "</ul>"
 
 
-def _guide(section: str) -> None:
-    rows = "".join(f"<li>{line}</li>" for line in looks.GUIDES[section])
-    gr.HTML(f"<details class='vs-guide'><summary>Guide: {section}</summary><ul>{rows}</ul></details>")
+def _guide(tab: str) -> None:
+    rows = "".join(f"<li>{line}</li>" for line in looks.GUIDES[tab])
+    gr.HTML(f"<details class='vs-guide'><summary>Tips</summary><ul>{rows}</ul></details>")
 
 
 def _draw(img: np.ndarray, boxes: list, chosen: list[int]) -> np.ndarray:
@@ -179,115 +184,105 @@ def build(eid, *, enabled=None, is_img2img: bool = False, extras: bool = False) 
     swapper = getattr(shared.opts, "visage_simple_default_swapper", "hyperswap_1a_256")
     if swapper not in vf.SWAPPERS:
         swapper = "hyperswap_1a_256"
-    c, sections, more = {}, {}, {}
+    c = {}
     user = looks.load_user(PRESET_FILE)
     start = {**looks.BASE, "swapper": swapper, "target_indexes": "0", "sort_order": "large-small", **(EXTRAS_DEFAULTS if extras else {})}
+    skip = ("swap_generated", "swap_init") if extras else ("refine_sampler", "refine_scheduler", "refine_cfg", "refine_seed")
+
+    def _grid(tab_name):
+        """The settings of one tab: fields in a grid, checkboxes together under it."""
+        keys = [k for k in looks.SECTIONS[tab_name] if k not in skip]
+        for wanted in (False, True):
+            part = [k for k in keys if (k in CHECKBOXES) == wanted]
+            if part:
+                with gr.Row(elem_classes="vs-ticks" if wanted else "vs-grid"):
+                    for k in part:
+                        c[k] = _setting(k, eid, extras=extras, is_img2img=is_img2img, swapper=swapper)
 
     with gr.Column(elem_classes="visage-simple"):
         if extras:
             c["mode"] = gr.Radio(["Swap", "Restore only"], value="Swap", label="Mode", elem_id=eid("mode"),
                                  info="Restore only runs the face restorer on the target faces, without a source")
-        with gr.Group():
-            preset = gr.Radio(list(looks.PRESETS) + list(user), value="Natural", label="Preset", elem_id=eid("preset"),
-                              elem_classes="vs-presets")
-            preset_note = gr.Markdown(looks.preset_note("Natural"), elem_classes="vs-note")
-            changed = gr.Dropdown([], value=[], multiselect=True, visible=False, elem_id=eid("changed"),
-                                  label="Changed from the preset (remove one to reset it)")
-        with gr.Accordion("Save or delete a preset", open=False):
-            with gr.Row():
-                pname = gr.Textbox(label="Preset name", elem_id=eid("preset_name"))
-                psave = gr.Button("Save current settings")
-                pdelete = gr.Button("Delete this preset")
-            pstatus = gr.Markdown("")
-
-        with gr.Row(elem_classes="vs-main"):
-            with gr.Column(scale=4, min_width=300):
-                if not extras:
-                    test_img = gr.Image(label="Test image", type="numpy", image_mode="RGB", height=220, elem_id=eid("test_image"))
+        with gr.Row(elem_classes="vs-pictures"):
+            with gr.Column(scale=1, min_width=200):
+                src = _source(c, eid)
+            if not extras:
+                with gr.Column(scale=1, min_width=200):
+                    shown = gr.Radio(["Faces", "Before", "After"], value="Faces", label="Test image", elem_id=eid("test_show"))
+                    view = gr.Image(label="Drop a picture, then click a face", type="numpy", image_mode="RGB", height=PICTURE,
+                                    sources=["upload", "clipboard"], elem_id=eid("test_image"))
                     with gr.Row():
-                        last_btn = gr.Button("Use last generated", min_width=110)
-                        find_btn = gr.Button("Find faces", min_width=90)
-                        try_btn = gr.Button("Try swap", variant="primary", min_width=90)
-                    view = gr.Image(label="Result (click a face to choose it)", interactive=False, height=260, elem_id=eid("test_view"))
-                    shown = gr.Radio(["Faces", "Before", "After"], value="Faces", label="Show", elem_id=eid("test_show"))
-                    test_md = gr.Markdown("", elem_classes="vs-note")
-                gr.HTML("<b>Checks</b>")
-                checks = gr.HTML(_checks_html(looks.checks(start, has_source=False)))
-                with gr.Accordion("Fix a bad result", open=False):
-                    fixes = gr.CheckboxGroup(list(looks.FIXES), label="What looks wrong?", elem_id=eid("fixes"), elem_classes="vs-fixes",
-                                             info="Tick what you see: Visage Simple changes the settings and says which. Untick to undo.")
-                    fix_md = gr.Markdown("", elem_classes="vs-note")
+                        last_btn = gr.Button("Last generated", size="sm", min_width=80)
+                        try_btn = gr.Button("Try swap", variant="primary", size="sm", min_width=80)
+        if not extras:
+            test_md = gr.Markdown("", elem_classes="vs-note")
+        checks = gr.HTML(_checks_html(looks.checks(start, has_source=False)))
+        preset = gr.Radio(list(looks.PRESETS) + list(user), value="Natural", label="Preset", elem_id=eid("preset"))
+        preset_note = gr.Markdown(looks.preset_note("Natural"), elem_classes="vs-note")
+        changed = gr.Dropdown([], value=[], multiselect=True, visible=False, elem_id=eid("changed"),
+                              label="Changed from the preset (remove one to reset it)")
 
-            with gr.Column(scale=6, min_width=360):
+        with gr.Tabs(elem_id=eid("tabs")):
+            with gr.Tab("Main"):
+                _grid("Main")
+                _guide("Main")
+            with gr.Tab("Fix"):
+                fixes = gr.CheckboxGroup(list(looks.FIXES), label="What looks wrong?", elem_id=eid("fixes"),
+                                         info="Tick what you see: Visage Simple changes the settings and says which. Untick to undo.")
+                fix_md = gr.Markdown("", elem_classes="vs-note")
+            with gr.Tab("Source"):
+                _grid("Source")
+                _face_models(c, src)
+                _guide("Source")
+            for name in ("Target", "Mask", "Restore", "Refine"):
+                with gr.Tab(name):
+                    _grid(name)
+                    _guide(name)
+            with gr.Tab("Manage"):
                 with gr.Row():
-                    query = gr.Textbox(label="Find a setting", elem_id=eid("find"), scale=4, min_width=160)
-                    open_btn = gr.Button("Open all", size="sm", min_width=70, scale=1)
-                    fold_btn = gr.Button("Fold all", size="sm", min_width=70, scale=1)
-                texts = looks.summaries(start)
-                for name, (main, extra) in looks.SECTIONS.items():
-                    skip = ("swap_generated", "swap_init") if extras else ("refine_sampler", "refine_scheduler", "refine_cfg", "refine_seed")
-                    main, extra = [k for k in main if k not in skip], [k for k in extra if k not in skip]
-                    make = lambda k: _setting(k, eid, extras=extras, is_img2img=is_img2img, swapper=swapper)  # noqa: E731
-                    with gr.Accordion(f"{name}: {texts[name]}", open=name not in ("Mask", "Refine"), elem_id=eid(f"section_{name.lower()}"),
-                                      elem_classes="vs-section") as sections[name]:
-                        _guide(name)
-                        if name == "Source":
-                            src = _source(c, eid)
-                        with gr.Row(elem_classes="vs-grid"):
-                            for k in main:
-                                c[k] = make(k)
-                        if extra:
-                            with gr.Accordion({"Target": "More: detection", "Mask": "More: padding and face regions",
-                                               "Refine": "More: steps, padding, negative prompt"}[name], open=False) as more[name]:
-                                with gr.Row(elem_classes="vs-grid"):
-                                    for k in extra:
-                                        c[k] = make(k)
-                        if name == "Source":
-                            _face_models(c, src)
-
-        with gr.Accordion("Models and memory", open=False):
-            status = gr.Markdown(status_models)
-            with gr.Row():
-                gr.Button("Refresh").click(lambda: status_models(), None, status, show_progress=False)
-                gr.Button("Unload models from memory").click(lambda: f"Unloaded {runtime.unload()} session(s).\n\n" + status_models(), None, status)
-                gr.Button("Verify downloaded models (SHA-256)").click(verify_models, None, status)
+                    pname = gr.Textbox(label="Preset name", elem_id=eid("preset_name"), min_width=160)
+                    psave = gr.Button("Save as preset", size="sm", min_width=90)
+                    pdelete = gr.Button("Delete this preset", size="sm", min_width=90)
+                pstatus = gr.Markdown("")
+                with gr.Row():
+                    unload = gr.Button("Unload models from memory", size="sm", min_width=120)
+                    verify = gr.Button("Verify downloaded models", size="sm", min_width=120)
+                    reload = gr.Button("Refresh list", size="sm", min_width=80)
+                status = gr.Markdown(status_models, elem_classes="vs-models")
+                reload.click(lambda: status_models(), None, status, show_progress=False)
+                unload.click(lambda: f"Unloaded {runtime.unload()} session(s).\n\n" + status_models(), None, status)
+                verify.click(verify_models, None, status)
         gr.Markdown("Only use faces you have the right to use. No non-consensual intimate images, no impersonation. "
                     "The optional SFW filter is in Settings, Visage Simple.", elem_classes="vs-note")
 
         has_source = gr.State(False)
         boxes = gr.State([])  # faces on the test image, numbered as the pipeline numbers them
+        original = gr.State(None)  # the test image as it was dropped: the view shows it with boxes or swapped
         result = gr.State(None)  # the last test swap
         fixed = gr.State([])  # fixes ticked before the current click
 
-    # --- live state: section titles, hidden settings, checks ----------------------------------
-    setting_keys = [k for s in looks.SECTIONS.values() for part in s for k in part if k in c]
+    # --- live state: hidden settings, checks --------------------------------------------------
+    setting_keys = [k for keys in looks.SECTIONS.values() for k in keys if k in c]
     live_keys = setting_keys + ["source_type"] + (["mode"] if extras else [])
     live = [c[k] for k in live_keys]
     preset_keys = [k for k in looks.PRESET_KEYS if k in c]
     preset_comps = [c[k] for k in preset_keys]
-    toggled = [k for k in setting_keys if not looks.applies(k, {"swapper": "", "restorer": "none"})]  # the ones that ever hide
-    section_of = {k: name for name, parts in looks.SECTIONS.items() for part in parts for k in part}
+    section_of = {k: name for name, keys in looks.SECTIONS.items() for k in keys}
 
-    def _visible(k, v, q):
-        """A search also shows settings that are hidden because what they belong to is off."""
-        on = looks.matches(k, section_of[k], q) if (q or "").strip() else looks.applies(k, v)
-        return on and (k != "swap_init" or is_img2img)
-
-    def _refresh(name, q, source_ok, found, *vals):
+    def _refresh(name, source_ok, found, *vals):
         v = dict(zip(live_keys, vals))
-        titles = looks.summaries(v)
         diff = looks.changed(v, looks.preset_values(name, looks.load_user(PRESET_FILE)))
         names = [(f"{section_of[k]}: {looks.LABELS[k]}", k) for k in diff]
         rows = looks.checks(v, has_source=bool(source_ok), face_count=len(found) if found else None, original_installed=original_installed(),
                             auto_download=bool(getattr(shared.opts, "visage_simple_auto_download", True)), sfw=vf.sfw_mode() != "off")
+        # every setting, not only the ones that hide: ui-config.json may hold an older version's "visible: false"
         return ([gr.update(choices=names, value=diff, visible=bool(diff)), _checks_html(rows)]
-                + [gr.update(label=f"{s}: {titles[s]}") for s in sections]
-                + [gr.update(visible=_visible(k, v, q)) for k in toggled])
+                + [gr.update(visible=looks.applies(k, v) and (k != "swap_init" or is_img2img)) for k in setting_keys])
 
     triggers = [comp.change for comp in live + [preset, has_source, boxes]]
     if enabled is not None:
         triggers.append(enabled.change)
-    gr.on(triggers, _refresh, [preset, query, has_source, boxes] + live, [changed, checks] + list(sections.values()) + [c[k] for k in toggled],
+    gr.on(triggers, _refresh, [preset, has_source, boxes] + live, [changed, checks] + [c[k] for k in setting_keys],
           show_progress="hidden", trigger_mode="always_last", queue=False)
 
     # --- presets --------------------------------------------------------------------------------
@@ -341,25 +336,6 @@ def build(eid, *, enabled=None, is_img2img: bool = False, extras: bool = False) 
 
     pdelete.click(_delete_preset, preset, [preset, pstatus, preset_note], show_progress="hidden")
 
-    # --- find, open and fold --------------------------------------------------------------------
-    def _find(q, *vals):
-        v = dict(zip(live_keys, vals))
-        hits = {k: _visible(k, v, q) for k in setting_keys}
-        some = {s for k, s in section_of.items() if hits.get(k)}
-        if not (q or "").strip():
-            acc = [gr.update(visible=True) for _ in sections]
-            acc += [gr.update(visible=True, open=False) for _ in more]
-        else:
-            acc = [gr.update(visible=s in some, open=s in some) for s in sections]
-            acc += [gr.update(visible=any(hits.get(k) for k in looks.SECTIONS[s][1]), open=True) for s in more]
-        return acc + [gr.update(visible=hits[k]) for k in setting_keys]
-
-    query.change(_find, [query] + live, list(sections.values()) + list(more.values()) + [c[k] for k in setting_keys],
-                show_progress="hidden", trigger_mode="always_last")
-    every = list(sections.values())
-    open_btn.click(lambda: [gr.update(open=True) for _ in every], None, every, show_progress="hidden")
-    fold_btn.click(lambda: [gr.update(open=False) for _ in every], None, every, show_progress="hidden")
-
     # --- source ---------------------------------------------------------------------------------
     src_inputs = [c["source_type"], c["source_image"], c["source_files"], c["face_model"]]
 
@@ -376,35 +352,43 @@ def build(eid, *, enabled=None, is_img2img: bool = False, extras: bool = False) 
     inputs = [c[k] for k in keys]
     face_keys = ["target_indexes", "sort_order", "gender", "detector", "det_threshold", "det_size", "try_rotations", "min_face_size"]
 
-    def _find_faces(img, *vals):
+    def _load(img, *vals):
+        """Find the faces of a new test image. Returns the view, the image itself, its faces, no result, the view mode and a note."""
         img = vf.to_rgb(img)
         if img is None:
-            return None, [], None, "Faces", "Add a test image, or generate one and press Use last generated."
+            return None, None, [], None, "Faces", ""
         try:
             vf.apply_settings()
             opts = build_options(dict(zip(face_keys, vals)))
             faces, picked = pipeline.select_targets(img, opts)
             found = [[float(x) for x in f.bbox] for f in faces]
             note = f"{len(found)} face(s) found. Click one to add or remove it." if found else \
-                "No face found. Open Target, More: lower Confidence or turn on rotated faces."
-            return _draw(img, found, picked), found, None, "Faces", note
+                "No face found. In Target, lower Confidence or turn on rotated faces."
+            return _draw(img, found, picked), img, found, None, "Faces", note
         except Exception as e:
             traceback.print_exc()
-            return None, [], None, "Faces", f"❌ {e}"
+            return img, img, [], None, "Before", f"❌ {e}"
 
-    faces_out = [view, boxes, result, shown, test_md]
-    face_inputs = [test_img] + [c[k] for k in face_keys]
-    find_btn.click(_find_faces, face_inputs, faces_out)
-    test_img.upload(_find_faces, face_inputs, faces_out)
+    face_comps = [c[k] for k in face_keys]
+    loaded = [view, original, boxes, result, shown, test_md]
+    view.upload(_load, [view] + face_comps, loaded)
+    view.clear(lambda: (None, [], None, "Faces", ""), None, loaded[1:], show_progress="hidden")
 
-    def _last():
+    def _last(*vals):
         img = last_image.get(tab)
-        return (gr.update(), "Nothing generated in this tab since the WebUI started.") if img is None else (img, "")
+        if img is None:
+            return [gr.update()] * 5 + ["Nothing generated in this tab since the WebUI started."]
+        return _load(img, *vals)
 
-    last_btn.click(_last, None, [test_img, test_md]).then(_find_faces, face_inputs, faces_out)
+    last_btn.click(_last, face_comps, loaded)
+
+    def _again(img, *vals):  # the numbering or the detection changed
+        return _load(img, *vals) if img is not None else [gr.update()] * 6
+
+    gr.on([c[k].change for k in face_keys if k != "target_indexes"], _again, [original] + face_comps, loaded,
+          show_progress="hidden", trigger_mode="always_last")
 
     def _click(img, found, text, evt: gr.SelectData):
-        img = vf.to_rgb(img)
         at = evt.index if isinstance(evt.index, (list, tuple)) and len(evt.index) == 2 else None
         hit = looks.face_at(found, *at) if at else None
         if img is None or hit is None:
@@ -412,21 +396,19 @@ def build(eid, *, enabled=None, is_img2img: bool = False, extras: bool = False) 
         text = looks.toggle_index(text, hit, len(found))
         return text, _draw(img, found, _chosen(text, len(found))), "Faces", f"Visage Simple will swap face {text}."
 
-    view.select(_click, [test_img, boxes, c["target_indexes"]], [c["target_indexes"], view, shown, test_md], show_progress="hidden")
+    view.select(_click, [original, boxes, c["target_indexes"]], [c["target_indexes"], view, shown, test_md], show_progress="hidden")
 
     def _show(which, img, found, text, after):
-        img = vf.to_rgb(img)
         if img is None:
-            return None, gr.update()
+            return gr.update(), "Add a test image first."
         if which == "After":
-            return (after, gr.update()) if after is not None else (gr.update(), "Press Try swap to make the After picture.")
+            return (after, gr.update()) if after is not None else (img, "Press Try swap to make the After picture.")
         return (_draw(img, found, _chosen(text, len(found))) if which == "Faces" and found else img), gr.update()
 
-    shown.input(_show, [shown, test_img, boxes, c["target_indexes"], result], [view, test_md], show_progress="hidden")
+    shown.select(_show, [shown, original, boxes, c["target_indexes"], result], [view, test_md], show_progress="hidden")
 
     def _try(img, *vals):
         st = dict(zip(keys, vals))
-        img = vf.to_rgb(img)
         if img is None:
             return gr.update(), gr.update(), gr.update(), "⚠️ add a test image first"
         try:
@@ -446,17 +428,17 @@ def build(eid, *, enabled=None, is_img2img: bool = False, extras: bool = False) 
             traceback.print_exc()
             return gr.update(), gr.update(), gr.update(), f"❌ {e}"
 
-    try_btn.click(_try, [test_img] + inputs, [view, result, shown, test_md])
+    try_btn.click(_try, [original] + inputs, [view, result, shown, test_md])
     return c
 
 
 def _source(c: dict, eid) -> dict:
     """Source picker. The values are the original's: "Image", "Multiple images" and "Face model"."""
-    c["source_type"] = gr.Radio([("One photo", "Image"), ("Several photos", "Multiple images"), ("Face model", "Face model")],
-                                value="Image", label="Source", elem_id=eid("source_type"))
-    c["source_image"] = gr.Image(label="Source face", type="numpy", image_mode="RGB", height=220, elem_id=eid("source_image"))
+    c["source_type"] = gr.Radio([("1 photo", "Image"), ("2+ photos", "Multiple images"), ("Face model", "Face model")],
+                                value="Image", label="Source face", elem_id=eid("source_type"))
+    c["source_image"] = gr.Image(label="Source photo", type="numpy", image_mode="RGB", height=PICTURE, sources=["upload", "clipboard"], elem_id=eid("source_image"))
     c["source_files"] = gr.File(label="Photos of the same person (averaged)", file_count="multiple", file_types=["image"],
-                                type="filepath", visible=False, elem_id=eid("source_files"))
+                                type="filepath", height=PICTURE, visible=False, elem_id=eid("source_files"))
     with gr.Row():
         c["face_model"] = gr.Dropdown(vf.face_model_choices(), label="Face model", visible=False, elem_id=eid("face_model"))
         refresh = gr.Button("Refresh list", visible=False, scale=0, min_width=100)
@@ -472,28 +454,28 @@ def _source(c: dict, eid) -> dict:
 
 def _face_models(c: dict, src: dict) -> None:
     """Show the source's faces; save the source as a face model; blend saved ones."""
-    with gr.Accordion("More: check the source, save or blend face models", open=False):
-        det_btn = gr.Button("Show the faces in the source photo")
-        det_img = gr.Image(label="Source faces", interactive=False, height=240)
-        with gr.Row():
-            name = gr.Textbox(label="Face model name")
-            save = gr.Button("Save source as face model")
-        with gr.Row():
-            blend = gr.Dropdown(vf.face_model_choices(), multiselect=True, label="Blend these face models")
-            blend_name = gr.Textbox(label="Blend name")
-            blend_btn = gr.Button("Blend")
-        status = gr.Markdown("")
+    with gr.Row():
+        name = gr.Textbox(label="Face model name", min_width=160)
+        save = gr.Button("Save source as face model", size="sm", min_width=120)
+    with gr.Row():
+        blend = gr.Dropdown(vf.face_model_choices(), multiselect=True, label="Blend these face models", min_width=160)
+        blend_name = gr.Textbox(label="Blend name", min_width=120)
+        blend_btn = gr.Button("Blend", size="sm", min_width=80)
+    det_btn = gr.Button("Number the faces in the source photo", size="sm")
+    det_img = gr.Image(label="Source faces", interactive=False, height=PICTURE, visible=False)
+    status = gr.Markdown("")
 
     source = [c["source_type"], c["source_image"], c["source_files"], c["face_model"], c["source_indexes"]]
 
     def _faces(img, indexes):
         img = vf.to_rgb(img)
         if img is None:
-            return None, "⚠️ add a source photo first"
+            return gr.update(visible=False), "⚠️ add a source photo first"
         try:
             vf.apply_settings()
             faces, _ = pipeline.select_targets(img, pipeline.Options())
-            return _draw(img, [f.bbox for f in faces], _chosen(indexes or "0", len(faces))), f"{len(faces)} face(s) in the source photo."
+            picture = _draw(img, [f.bbox for f in faces], _chosen(indexes or "0", len(faces)))
+            return gr.update(value=picture, visible=True), f"{len(faces)} face(s) in the source photo."
         except Exception as e:
             return None, f"❌ {e}"
 

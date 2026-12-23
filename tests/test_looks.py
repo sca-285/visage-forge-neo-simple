@@ -20,7 +20,9 @@ def _values(**over):
 def test_every_script_argument_is_in_the_panel():
     src = open(os.path.join(ROOT, "lib_visage_simple", "panel.py"), encoding="utf-8").read()
     keys = re.findall(r'"(\w+)"', re.search(r"ARG_KEYS = \[(.*?)\]", src, re.S).group(1))
-    shown = {k for main, more in looks.SECTIONS.values() for k in main + more}
+    listed = [k for keys_ in looks.SECTIONS.values() for k in keys_]
+    shown = set(listed)
+    assert len(listed) == len(shown)  # one place each
     assert set(keys) - shown == {"enabled", "source_type", "source_image", "source_files", "face_model"}
     assert shown <= set(looks.LABELS)
 
@@ -56,7 +58,7 @@ def test_fix_and_undo():
 
 def test_checks_warn_before_a_generation_that_would_do_nothing():
     warn = lambda rows: " ".join(t for ok, t in rows if not ok)  # noqa: E731
-    assert "No source face" in warn(looks.checks(_values(), has_source=False))
+    assert "Add a source face" in warn(looks.checks(_values(), has_source=False))
     assert "not there" in warn(looks.checks(_values(target_indexes="7"), has_source=True, face_count=2))
     assert "not a face number" in warn(looks.checks(_values(target_indexes="left one"), has_source=True))
     assert warn(looks.checks(_values(target_indexes=""), has_source=True)) == ""  # empty means every face
