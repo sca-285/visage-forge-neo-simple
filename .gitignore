@@ -19,3 +19,4 @@ AGENTS.local.md
 AGENTS.md
 PROJECT_LOG.md
 docs/
+*.pyi

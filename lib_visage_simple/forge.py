@@ -26,7 +26,6 @@ SWAPPERS = models.keys_of("swapper")
 DETECTORS = models.keys_of("detector")
 RESTORERS = ["none"] + models.keys_of("restorer")
 OCCLUDERS = models.keys_of("occluder")
-PARSERS = models.keys_of("parser")
 
 
 # --- settings -------------------------------------------------------------------

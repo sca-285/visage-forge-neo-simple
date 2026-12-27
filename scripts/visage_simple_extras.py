@@ -54,7 +54,7 @@ class ScriptPostprocessingVisage(scripts_postprocessing.ScriptPostprocessing):
             for n in notes:
                 print(f"[Visage Simple] {n}")
             if not idents:
-                print("[Visage Simple] Extras: no source identity, skipped (check the Source tab)")
+                print("[Visage Simple] Extras: no source identity, skipped (check the source controls above Faces)")
                 return
             first = panel.first_pass_options(opts, s)
             result = pipeline.process(arr, idents, first)

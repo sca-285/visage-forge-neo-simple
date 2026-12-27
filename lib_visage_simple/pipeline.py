@@ -172,8 +172,9 @@ def select_targets(frame: np.ndarray, opts: Options, progress=None) -> tuple[lis
     return faces, indexes
 
 
-def process(frame: np.ndarray, identities: list[Identity], opts: Options, progress=None) -> Result:
-    """Swap the selected target faces of `frame` (RGB uint8) with `identities` (cycled in order)."""
+def process(frame: np.ndarray, identities: list[Identity], opts: Options, progress=None,
+            detected_faces: list[analysis.Face] | None = None) -> Result:
+    """Swap selected faces; optional ``detected_faces`` reuses valid results for this frame/settings."""
     t0 = time.time()
     if not identities:
         return Result(frame, message="no source identity")
@@ -184,10 +185,20 @@ def process(frame: np.ndarray, identities: list[Identity], opts: Options, progre
     if flagged and opts.sfw == "skip":
         return Result(frame, seconds=time.time() - t0, flagged=True, message="SFW filter: NSFW image, swap skipped")
 
-    faces, indexes = select_targets(frame, opts, progress)
+    if detected_faces is None:
+        faces, indexes = select_targets(frame, opts, progress)
+    else:
+        # The UI invalidates this cache whenever detector/filter/sort settings or the image change.
+        # Target indexes are intentionally resolved here so clicking a face does not trigger detection.
+        faces = detected_faces
+        wanted = analysis.parse_indexes(opts.target_indexes)
+        indexes = list(range(len(faces))) if wanted is None else [i for i in wanted if 0 <= i < len(faces)]
     if not indexes:
-        return Result(frame, faces_found=len(faces), seconds=time.time() - t0, flagged=flagged,
-                      message=f"no matching target face (found {len(faces)})")
+        out = safety.blur(frame) if flagged and opts.sfw == "blur" else frame
+        message = f"no matching target face (found {len(faces)})"
+        if flagged and opts.sfw == "blur":
+            message += " (SFW filter: NSFW, result blurred)"
+        return Result(out, faces_found=len(faces), seconds=time.time() - t0, flagged=flagged, message=message)
 
     out = frame.copy()
     union = np.zeros(frame.shape[:2], dtype=np.float32)
@@ -279,15 +290,26 @@ def keep_texture(swapped: np.ndarray, textured: np.ndarray, mask: np.ndarray | N
 
 
 def restore_only(frame: np.ndarray, opts: Options, progress=None) -> Result:
-    """Run just the restorer on the selected faces (no swap)."""
+    """Run the restorer on selected faces (no swap), honoring the optional SFW filter."""
     t0 = time.time()
+    flagged = opts.sfw in ("skip", "blur") and safety.is_nsfw(frame, progress)
+    if flagged and opts.sfw == "skip":
+        return Result(frame, seconds=time.time() - t0, flagged=True, message="SFW filter: NSFW image, restore skipped")
+
     faces, indexes = select_targets(frame, opts, progress)
     out = frame.copy()
     if opts.restorer in (None, "", "none"):
-        return Result(out, faces_found=len(faces), message="no restorer selected")
-    for idx in indexes:
-        rcrop, restored, rmatrix = restorer.restore_face(opts.restorer, out, faces[idx].kps, opts.codeformer_weight, progress)
-        rmask = masks.box_mask(rcrop.shape[0], 0.3) * float(np.clip(opts.restorer_visibility, 0, 1))
-        out = paste_back(out, restored, rmask, rmatrix)
-    return Result(out, faces_found=len(faces), swapped=indexes, seconds=time.time() - t0,
-                  message=f"restored {len(indexes)} face(s)")
+        message = "no restorer selected"
+        restored_indexes = []
+    else:
+        for idx in indexes:
+            rcrop, restored, rmatrix = restorer.restore_face(opts.restorer, out, faces[idx].kps, opts.codeformer_weight, progress)
+            rmask = masks.box_mask(rcrop.shape[0], 0.3) * float(np.clip(opts.restorer_visibility, 0, 1))
+            out = paste_back(out, restored, rmask, rmatrix)
+        message = f"restored {len(indexes)} face(s)"
+        restored_indexes = indexes
+    if flagged and opts.sfw == "blur":
+        out = safety.blur(out)
+        message += " (SFW filter: NSFW, result blurred)"
+    return Result(out, faces_found=len(faces), swapped=restored_indexes, seconds=time.time() - t0,
+                  message=message, flagged=flagged)

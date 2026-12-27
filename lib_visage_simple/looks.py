@@ -13,16 +13,16 @@ from . import analysis, hashes, masks, models
 
 # Tab -> its settings. Each setting lives in one place; Main holds the ones most pictures need.
 SECTIONS = {
+    # These are the four tabs that contain settings. Fixes and model/preset management live in Tools.
     "Main": ["swapper", "pixel_boost", "strength", "restorer", "restorer_visibility", "refine_denoise",
              "mask_occlusion", "keep_mouth", "color_match", "refine"],
-    "Source": ["source_indexes"],
-    "Target": ["target_indexes", "sort_order", "gender", "swap_generated", "swap_init",
-               "detector", "det_threshold", "det_size", "min_face_size", "try_rotations"],
+    "Faces": ["source_indexes", "target_indexes", "sort_order", "gender", "swap_generated", "swap_init",
+              "detector", "det_threshold", "det_size", "min_face_size", "try_rotations"],
     "Mask": ["mask_blur", "occluder", "mask_box", "mask_model", "pad_top", "pad_right", "pad_bottom", "pad_left",
              "mask_region", "region_dilate", "regions"],
-    "Restore": ["restore_guard", "codeformer_weight", "face_boost"],
-    "Refine": ["refine_prompt", "refine_negative", "refine_texture", "refine_extend_down", "refine_steps", "refine_padding",
-               "refine_sampler", "refine_scheduler", "refine_cfg", "refine_seed", "refine_reswap"],
+    "Enhance": ["restore_guard", "codeformer_weight", "face_boost", "refine_prompt", "refine_negative", "refine_texture",
+                "refine_extend_down", "refine_steps", "refine_padding", "refine_sampler", "refine_scheduler", "refine_cfg",
+                "refine_seed", "refine_reswap"],
 }
 
 LABELS = {
@@ -106,19 +106,18 @@ GUIDES = {
     "Main": ["<b>HyperSwap 1A / 1B</b>: natural. <b>1C</b>: keeps wrinkles and stubble. <b>inswapper 128</b>: strongest likeness, softer. "
              "<b>AlphaFace</b>: newest, strong likeness. <b>ReSwapper</b>: keeps more of the target. <b>HiFiFace</b>: keeps the face shape. "
              "<b>SimSwap</b>: older. <b>GHOST</b>: permissive licence.",
-             "GFPGAN at 0.6 suits most pictures. GPEN-BFR 1024 with Face boost (Restore tab) is sharper for close-ups.",
+             "GFPGAN at 0.6 suits most pictures. GPEN-BFR 1024 with Face boost (Enhance tab) is sharper for close-ups.",
              "Refine picks up the light and grain of the picture: denoise 0.2-0.3, or 0.10-0.15 with turbo models."],
-    "Source": ["One sharp, front-facing photo is enough. Three to five photos of the same person hold the likeness better.",
-               "Two people at once: use one photo that shows both and set the index to <code>0,1</code>. They go to the target faces in the order you list them."],
-    "Target": ["<b>large-small</b> numbering can change from one seed to the next. <b>left-right</b> is steadier when people stand side by side.",
-               "A face is missed: lower Confidence or turn on rotated faces."],
+    "Faces": ["One sharp, front-facing source photo is enough. Three to five photos of the same person hold the likeness better.",
+              "Two people at once: use one source photo that shows both and set Source face index to <code>0,1</code>. They go to target faces in the order you list them.",
+              "<b>large-small</b> numbering can change from one seed to the next. <b>left-right</b> is steadier when people stand side by side.",
+              "A target face is missed: lower Confidence or turn on rotated faces."],
     "Mask": ["Occlusion (Main) keeps hands, hair, glasses and microphones in front of the face.",
              "A visible edge around the face: raise Box feather."],
-    "Restore": ["These work when Face restorer in Main is on.",
-                "Restorers can make a face generic. A Likeness guard of 0.02-0.03 holds them back."],
-    "Refine": ["These work when Refine with checkpoint in Main is on.",
-               "Skin texture on close-ups: denoise 0.4-0.5 and Keep skin texture at 1.",
-               "Full beard: denoise about 0.5, extend 30-50, and describe the beard in the refine prompt."],
+    "Enhance": ["Restoration settings work when Face restorer in Main is on. Restorers can make a face generic; a Likeness guard of 0.02-0.03 holds them back.",
+                "Refinement settings work when Refine with checkpoint in Main is on.",
+                "Skin texture on close-ups: denoise 0.4-0.5 and Keep skin texture at 1.",
+                "Full beard: denoise about 0.5, extend 30-50, and describe the beard in the refine prompt."],
 }
 
 
@@ -156,10 +155,15 @@ def _same(a, b) -> bool:
         return a == b
 
 
-def preset_values(name: str, user: dict | None = None) -> dict:
-    """Every setting of a preset; an unknown name gives Natural."""
+def preset_values(name: str, user: dict | None = None, base: dict | None = None) -> dict:
+    """Every setting of a preset; an unknown name gives Natural.
+
+    ``base`` lets the UI supply user-configured defaults (notably the default swapper)
+    without making this module depend on Forge settings.
+    """
+    defaults = {**BASE, **(base or {})}
     diff = (user or {}).get(name) if name not in PRESETS else PRESETS[name][0]
-    return {**BASE, **{k: v for k, v in (diff or {}).items() if k in PRESET_KEYS}}
+    return {**defaults, **{k: v for k, v in (diff or {}).items() if k in PRESET_KEYS}}
 
 
 def preset_note(name: str) -> str:
@@ -266,12 +270,15 @@ def checks(v: dict, *, has_source: bool, face_count: int | None = None, original
         wanted = []
     if wanted is not None and not wanted:
         warn.append(f"Target face index '{text}' is not a face number. Use 0, 0,2, 1-3 or all.")
-    elif wanted is not None and face_count is not None and not any(i < face_count for i in wanted):
-        warn.append(f"The test image has {face_count} face(s), so face {text} is not there. Click a face on it.")
+    elif wanted is not None and face_count is not None:
+        invalid = [i for i in wanted if i < 0 or i >= face_count]
+        if invalid:
+            numbers = ", ".join(map(str, invalid))
+            warn.append(f"The test image has {face_count} face(s); target index(es) {numbers} are not there. Click a face on it.")
     if restore_only and not _has_restorer(v):
         warn.append("Restore only needs a face restorer.")
     if not v.get("swap_generated", True) and not v.get("swap_init"):
-        warn.append("Swap in generated image is off, so nothing will be swapped. Turn it on in Target.")
+        warn.append("Swap in generated image is off, so nothing will be swapped. Turn it on in Faces.")
     if v.get("refine") and not restore_only and float(v.get("refine_denoise") or 0) > 0.3 and not v.get("refine_reswap", True):
         warn.append("Refine denoise is high and Swap again after refining is off, so the likeness will fade.")
     missing = [k for k in needed_models(v, sfw) if not models.is_downloaded(k)]

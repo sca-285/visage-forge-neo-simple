@@ -27,11 +27,24 @@ def test_every_script_argument_is_in_the_panel():
     assert shown <= set(looks.LABELS)
 
 
+def test_ui_uses_five_tabs_without_dropping_setting_sections():
+    ui = open(os.path.join(ROOT, "lib_visage_simple", "ui.py"), encoding="utf-8").read()
+    tabs = re.findall(r'with gr\.Tab\("([^"]+)"\)', ui)
+    assert tabs == ["Main", "Faces", "Mask", "Enhance", "Tools"]
+    assert set(looks.GUIDES) == {"Main", "Faces", "Mask", "Enhance"}
+
+
 def test_presets_and_fixes_use_real_settings_and_models():
     for diff, _ in list(looks.PRESETS.values()) + list(looks.FIXES.values()):
         assert set(diff) <= set(looks.PRESET_KEYS)
         for key in ("swapper", "restorer"):
             assert diff.get(key, "hyperswap_1a_256") in models.REGISTRY
+
+
+def test_natural_preset_respects_a_user_configured_default_swapper():
+    natural = looks.preset_values("Natural", base={"swapper": "inswapper_128"})
+    assert natural["swapper"] == "inswapper_128"
+    assert looks.preset_values("Likeness", base={"swapper": "hyperswap_1a_256"})["swapper"] == "inswapper_128"
 
 
 def test_preset_then_changes_are_listed():
@@ -60,6 +73,8 @@ def test_checks_warn_before_a_generation_that_would_do_nothing():
     warn = lambda rows: " ".join(t for ok, t in rows if not ok)  # noqa: E731
     assert "Add a source face" in warn(looks.checks(_values(), has_source=False))
     assert "not there" in warn(looks.checks(_values(target_indexes="7"), has_source=True, face_count=2))
+    mixed = warn(looks.checks(_values(target_indexes="0,9"), has_source=True, face_count=2))
+    assert "9" in mixed and "not there" in mixed
     assert "not a face number" in warn(looks.checks(_values(target_indexes="left one"), has_source=True))
     assert warn(looks.checks(_values(target_indexes=""), has_source=True)) == ""  # empty means every face
 

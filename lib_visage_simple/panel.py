@@ -11,7 +11,6 @@ import dataclasses
 from . import hashes, masks, models, pipeline, runtime
 from . import __version__
 from . import forge as vf
-from .refine_args import FROM_PICTURE
 
 # Order of the values returned by VisageScript.ui(); process hooks receive them positionally.
 # Part of the API: append new keys at the end only.
@@ -124,21 +123,3 @@ def _safe_provider() -> str:
         return runtime.active_provider()
     except Exception as e:
         return f"error: {e}"
-
-
-def _sampler_choices() -> list[str]:
-    try:
-        from modules import sd_samplers
-
-        return [FROM_PICTURE] + list(sd_samplers.visible_sampler_names())
-    except Exception:
-        return [FROM_PICTURE]
-
-
-def _scheduler_choices() -> list[str]:
-    try:
-        from modules import sd_schedulers
-
-        return [FROM_PICTURE] + [s.label for s in sd_schedulers.schedulers]
-    except Exception:
-        return [FROM_PICTURE]

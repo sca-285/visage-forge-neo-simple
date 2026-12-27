@@ -4,19 +4,19 @@ Swap, restore and refine faces in [Forge Neo](https://github.com/Haoming02/sd-we
 
 This is a fork of **[Visage for Forge Neo](https://github.com/eduardoabreu81/visage-forge-neo)** by eduardoabreu81 (version 0.6.2). The swap pipeline and the models are the original's. The panel, presets, guides and checks are new (December 2026).
 
-<p align="center"><img src=".github/images/panel.png" alt="The Visage Simple panel: the source and a test image side by side, then presets, then the settings in one row of tabs" width="560"></p>
+<p align="center"><img src=".github/images/panel.png" alt="The Visage Simple panel: the source and a test image side by side, then presets, then the settings in five tabs" width="560"></p>
 
 > Every face in this README was generated. None of them shows a real person.
 
 ## What is different
 
 - **Source and test image side by side**, with the result shown in place of the test image (Faces, Before, After).
-- **One row of tabs, nothing folded inside them**: Main has the settings most pictures need. Source, Target, Mask, Restore and Refine have the rest.
+- **Five focused tabs**: Main for everyday swap settings; Faces for the separate Source and Target controls; Mask for masking; Enhance for the separate Restore and Refine groups; Tools for quick fixes, preset management, models and runtime diagnostics.
 - **Click the face to swap** on a test image, then **Try swap** without generating. **Last generated** loads the last picture of the tab, before any swap.
 - **Presets** that you can still change by hand. The panel lists what you changed, and removing an item from that list resets it. You can save your own.
-- **Fix**: tick what looks wrong and Visage Simple changes the settings and says which.
+- **Quick fixes in Tools**: tick what looks wrong and Visage Simple changes the settings and says which.
 - **Checks** before you generate: no source, a face number that does not exist, how much will be downloaded.
-- **Tips** in every tab, and one line that says what the next picture will get.
+- **Tips** alongside the setting groups, and one line that says what the next picture will get.
 - Opens with pixel boost 2x and GFPGAN 1.4 at 0.6. The original's txt2img and img2img panels open with 1x and no restorer.
 
 ## Installation
@@ -32,8 +32,8 @@ Both can be installed. They share the downloaded models and the face models. Whe
 
 ## First swap
 
-1. **Source**: add one sharp, front-facing photo.
-2. **Test image**: drop a picture or press **Last generated**, then click the face to replace.
+1. **Source controls**: add one sharp, front-facing photo above the tabs. Use **Faces** to choose source indexes or manage saved face models.
+2. **Test image**: drop a picture or press **Last generated**, then click the target face to replace. Other target detection and sorting settings are in **Faces**.
 3. Pick a preset and press **Try swap**. Refine is not part of the test: it runs when you generate.
 
 | Preset | For | What it sets |
@@ -61,7 +61,7 @@ Both can be installed. They share the downloaded models and the face models. Whe
 | SimSwap 256 / 512 | 210 / 228 MB | Non-commercial | |
 | HiFiFace 256 | 194 MB | Unknown | keeps face shape |
 
-**Visage Simple → Models and memory** lists every model with its license and whether it is downloaded.
+**Tools → Models & runtime** lists every model with its license and whether it is downloaded, and includes model verification and runtime controls.
 
 ## API
 

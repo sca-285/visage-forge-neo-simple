@@ -314,6 +314,48 @@ def test_sfw_off_never_loads_models(monkeypatch):
     assert not r.flagged
 
 
+def test_process_can_reuse_precomputed_target_faces(monkeypatch):
+    frame = np.zeros((64, 64, 3), np.uint8)
+    ident = facemodel.Identity(np.ones(512, np.float32))
+
+    def unexpected_detection(*args, **kwargs):
+        raise AssertionError("cached test-image faces should avoid running detection again")
+
+    monkeypatch.setattr(pipeline, "select_targets", unexpected_detection)
+    result = pipeline.process(frame, [ident], pipeline.Options(), detected_faces=[])
+    assert result.faces_found == 0 and result.swapped == []
+    assert "no matching target face" in result.message
+
+
+def test_restore_only_sfw_skip_happens_before_face_detection(monkeypatch):
+    from lib_visage_simple import safety
+
+    frame = np.zeros((32, 32, 3), np.uint8)
+    monkeypatch.setattr(safety, "is_nsfw", lambda f, progress=None: True)
+
+    def unexpected_detection(*args, **kwargs):
+        raise AssertionError("SFW skip should happen before face detection")
+
+    monkeypatch.setattr(pipeline, "select_targets", unexpected_detection)
+    result = pipeline.restore_only(frame, pipeline.Options(restorer="gfpgan_1.4", sfw="skip"))
+    assert result.flagged and result.swapped == []
+    assert "restore skipped" in result.message
+    assert (result.image == frame).all()
+
+
+def test_restore_only_sfw_blurs_even_when_no_face_is_found(monkeypatch):
+    from lib_visage_simple import safety
+
+    frame = np.zeros((32, 32, 3), np.uint8)
+    monkeypatch.setattr(safety, "is_nsfw", lambda f, progress=None: True)
+    monkeypatch.setattr(safety, "blur", lambda image: np.full_like(image, 77))
+    monkeypatch.setattr(pipeline, "select_targets", lambda f, o, progress=None: ([], []))
+    result = pipeline.restore_only(frame, pipeline.Options(restorer="gfpgan_1.4", sfw="blur"))
+    assert result.flagged and result.swapped == []
+    assert "result blurred" in result.message
+    assert (result.image == 77).all()
+
+
 def test_every_model_has_a_pinned_hash():
     from lib_visage_simple.hashes import MODEL_HASHES
 
