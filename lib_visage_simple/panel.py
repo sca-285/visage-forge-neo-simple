@@ -24,6 +24,7 @@ ARG_KEYS = [
     "restorer", "restorer_visibility", "codeformer_weight", "face_boost",
     "refine", "refine_denoise", "refine_steps", "refine_padding", "refine_prompt", "refine_negative",
     "refine_reswap", "refine_extend_down", "restore_guard", "refine_texture",
+    "keep", "keep_sensitivity", "match_style",
 ]
 
 # txt2img / img2img only: the Extras picture is already the input and the output.
@@ -50,6 +51,7 @@ def build_options(s: dict) -> pipeline.Options:
         strength=float(s.get("strength") if s.get("strength") is not None else 1.0),
         pixel_boost=int(str(s.get("pixel_boost") or "1").rstrip("x")),
         color_match=bool(s.get("color_match")),
+        match_style=float(s.get("match_style") or 0),
         mask_box=bool(s.get("mask_box", True)),
         mask_blur=float(s.get("mask_blur") if s.get("mask_blur") is not None else 0.3),
         mask_padding=(int(s.get("pad_top") or 0), int(s.get("pad_right") or 0), int(s.get("pad_bottom") or 0), int(s.get("pad_left") or 0)),
@@ -60,6 +62,8 @@ def build_options(s: dict) -> pipeline.Options:
         regions=list(s.get("regions") or masks.DEFAULT_REGIONS),
         region_dilate=int(s.get("region_dilate") or 0),
         keep_mouth=bool(s.get("keep_mouth")),
+        keep=[k for k in (s.get("keep") or []) if k in masks.KEEP],
+        keep_sensitivity=float(s.get("keep_sensitivity") if s.get("keep_sensitivity") is not None else 0.5),
         restorer=s.get("restorer") or "none",
         restorer_visibility=float(s.get("restorer_visibility") if s.get("restorer_visibility") is not None else 1.0),
         codeformer_weight=float(s.get("codeformer_weight") if s.get("codeformer_weight") is not None else 0.5),

@@ -8,9 +8,9 @@ from dataclasses import asdict, dataclass, field, fields
 import cv2
 import numpy as np
 
-from . import analysis, masks, models, restorer, safety, swapper
+from . import analysis, masks, models, restorer, safety, style, swapper
 from .facemodel import Identity, average
-from .geometry import paste_back, warp_mask_to_frame
+from .geometry import paste_back, warp_face, warp_mask_to_frame
 
 
 @dataclass
@@ -41,7 +41,11 @@ class Options:
     region_dilate: int = 0
     keep_mouth: bool = False  # keep the target's own mouth (open mouths, teeth, tongue)
 
+    keep: list = field(default_factory=list)  # parts of the target neither swap nor restorer may change, see masks.KEEP
+    keep_sensitivity: float = 0.5  # how little a marking has to stand out from the skin
+
     color_match: bool = False
+    match_style: float = 0.0  # 0..1: colour, shading and detail level of the face that was there, see style.py
 
     restorer: str = "none"
     restorer_visibility: float = 1.0
@@ -123,6 +127,31 @@ def _color_match(swapped: np.ndarray, original: np.ndarray, mask: np.ndarray) ->
         om, os_ = o[..., c][sel].mean(), o[..., c][sel].std() + 1e-6
         s[..., c] = (s[..., c] - sm) * (os_ / ss) + om
     return cv2.cvtColor(s.clip(0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB).astype(np.float32)
+
+
+def _match_style(out: np.ndarray, before: np.ndarray, face: analysis.Face, opts: Options, progress=None) -> np.ndarray:
+    """Draw the finished face (swap and restorer) the way the picture drew the one before it."""
+    template, size = masks.KEEP_CROP
+    old, matrix = warp_face(before, face.kps, template, size)
+    new, _ = warp_face(out, face.kps, template, size)
+    labels = masks.parse(new, opts.parser, progress)
+    fitted = style.match(old, new, masks.parse(old, opts.parser, progress), labels, opts.match_style)
+    # only the face: hair, background and what lies outside the face were never replaced
+    part = cv2.GaussianBlur(np.isin(labels, style.FACE).astype(np.float32), (0, 0), 2)
+    return paste_back(out, fitted, part * masks.box_mask(size, 0.15), matrix)
+
+
+def _keep(out: np.ndarray, before: np.ndarray, face: analysis.Face, opts: Options, progress=None) -> tuple[np.ndarray, np.ndarray]:
+    """Bring back what `opts.keep` names on one face. Returns (picture, full-frame mask of what is untouched now)."""
+    template, size = masks.KEEP_CROP
+    crop, matrix = warp_face(before, face.kps, template, size)
+    labels = masks.parse(crop, opts.parser, progress)
+    if "relief" in opts.keep:
+        new, _ = warp_face(out, face.kps, template, size)
+        out = paste_back(out, *masks.relief(crop, new, labels), matrix)
+    kept = warp_mask_to_frame(masks.keep_mask(crop, labels, opts.keep, opts.keep_sensitivity), matrix, before.shape)
+    k = kept[..., None]
+    return (out * (1 - k) + before * k).round().clip(0, 255).astype(before.dtype), kept
 
 
 def _build_mask(opts: Options, crop: np.ndarray, swapped: np.ndarray, model_mask: np.ndarray | None,
@@ -209,6 +238,7 @@ def process(frame: np.ndarray, identities: list[Identity], opts: Options, progre
 
     for n, idx in enumerate(indexes):
         face = faces[idx]
+        before_face = out
         identity = identities[n % len(identities)]
         target_emb = analysis.embed(frame, face, progress=progress) if abs(opts.strength - 1.0) > 1e-6 else None
         ident = swapper.blend_identity(identity.normed, target_emb, opts.strength)
@@ -248,6 +278,13 @@ def process(frame: np.ndarray, identities: list[Identity], opts: Options, progre
             else:
                 out, used = render(visibility), visibility
             restore_used.append(used)
+
+        if opts.match_style > 0:
+            out = _match_style(out, before_face, face, opts, progress)
+
+        if opts.keep:
+            out, kept = _keep(out, before_face, face, opts, progress)
+            union = union * (1 - kept)
 
     similarity = []
     if opts.report_similarity:

@@ -14,7 +14,7 @@ from PIL import Image
 from modules import images, script_callbacks, scripts, shared
 from modules.ui_components import InputAccordion
 
-from lib_visage_simple import panel, pipeline, refine_args, runtime, ui
+from lib_visage_simple import masks, panel, pipeline, refine_args, runtime, ui
 from lib_visage_simple import forge as vf
 
 ARG_KEYS = panel.ARG_KEYS  # positional script args; see lib_visage_simple/panel.py
@@ -39,6 +39,12 @@ def infotext_params(opts: pipeline.Options, s: dict) -> dict:
         params["Visage Simple restorer visibility"] = f"{opts.restorer_visibility:g}"
         if opts.restore_guard > 0:
             params["Visage Simple likeness guard"] = f"{opts.restore_guard:g}"
+    if opts.match_style > 0:
+        params["Visage Simple match style"] = f"{opts.match_style:g}"
+    if opts.keep:
+        params["Visage Simple keep"] = " ".join(opts.keep)
+        if {"markings", "accessories"} & set(opts.keep):
+            params["Visage Simple marking sensitivity"] = f"{opts.keep_sensitivity:g}"
     if s.get("refine"):
         params["Visage Simple refine"] = f"{float(s.get('refine_denoise') or 0.15):g}"
         if s.get("refine_extend_down"):
@@ -71,6 +77,9 @@ def paste_fields(c: dict) -> list:
         (c["restorer"], get("restorer", "none")),
         (c["restorer_visibility"], get("restorer visibility")),
         (c["restore_guard"], get("likeness guard", 0)),
+        (c["match_style"], get("match style", 0)),
+        (c["keep"], lambda d: [k for k in str(d.get(f"{used(d)} keep", "")).split() if k in masks.KEEP] if used(d) else None),
+        (c["keep_sensitivity"], get("marking sensitivity")),
         (c["refine"], lambda d: f"{used(d)} refine" in d if used(d) else None),
         (c["refine_denoise"], get("refine")),
         (c["refine_extend_down"], get("refine extend", 0)),

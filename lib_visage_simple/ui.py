@@ -138,13 +138,17 @@ def _setting(key: str, eid, *, extras: bool, is_img2img: bool, swapper: str):
         return choice(_titled(vf.OCCLUDERS))
     if key == "regions":
         return gr.CheckboxGroup(list(masks.REGIONS), value=v[key], **kw, **shown)
+    if key == "keep":
+        return gr.CheckboxGroup([("Eyes", "eyes"), ("Mouth, fangs", "mouth"), ("Tattoos, scars, extra eyes", "markings"),
+                                 ("Ridges, scales", "relief"), ("Glasses, piercings, jewellery", "accessories"),
+                                 ("Horns, headwear", "headwear")], value=[], elem_classes="vs-wide", **kw, **info)
     if key in ("pad_top", "pad_right", "pad_bottom", "pad_left"):
         return slider(0, 50, 1)
     if key == "region_dilate":
         return slider(-20, 20, 1)
     if key == "restorer":
         return choice(_titled(vf.RESTORERS))
-    if key in ("mask_blur", "restorer_visibility", "codeformer_weight", "refine_texture"):
+    if key in ("mask_blur", "keep_sensitivity", "match_style", "restorer_visibility", "codeformer_weight", "refine_texture"):
         return slider(0.0, 1.0, 0.05)
     if key == "restore_guard":
         return slider(0.0, 0.1, 0.01)

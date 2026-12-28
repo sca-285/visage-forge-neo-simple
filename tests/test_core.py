@@ -7,6 +7,7 @@
 import os
 import sys
 
+import cv2
 import numpy as np
 import pytest
 
@@ -380,3 +381,84 @@ def test_download_rejects_bad_hash(tmp_path):
     with pytest.raises(IOError):
         models._download(url, str(bad), expected=("0" * 64, good[1]))
     assert not bad.exists() and not (tmp_path / "bad.onnx.part").exists()
+
+
+def _labels():
+    """A face as the parser sees it: hair around skin, two eyes, a nose and a mouth."""
+    labels = np.full((512, 512), 17, np.uint8)
+    cv2.ellipse(labels, (256, 270), (150, 200), 0, 0, 360, 1, -1)
+    for x in (195, 317):
+        cv2.ellipse(labels, (x, 230), (26, 11), 0, 0, 360, 4, -1)
+    cv2.ellipse(labels, (256, 300), (26, 45), 0, 0, 360, 10, -1)
+    cv2.ellipse(labels, (256, 385), (50, 16), 0, 0, 360, 12, -1)
+    return labels
+
+
+def test_keep_mask_finds_a_tattoo_but_not_a_shadow():
+    labels, face = _labels(), np.full((512, 512, 3), (215, 170, 145), np.float32)
+    face *= np.linspace(1.05, 0.8, 512)[None, :, None]  # light from one side
+    assert masks.keep_mask(face, labels, ["markings"]).max() < 0.01
+    cv2.line(face, (150, 330), (185, 380), (40, 50, 90), 9)
+    kept = masks.keep_mask(face, labels, ["markings"])
+    assert kept[355, 167] > 0.9 and kept[355, 345] < 0.01
+    assert masks.keep_mask(face, labels, ["eyes"])[230, 195] > 0.9 and masks.keep_mask(face, labels, ["mouth"])[385, 256] > 0.9
+    assert masks.keep_mask(face, labels, ["headwear"])[20, 256] > 0.9 and masks.keep_mask(face, labels, []).max() == 0
+
+
+def test_relief_brings_a_ridge_back_on_the_skin_only():
+    labels, new = _labels(), np.full((512, 512, 3), (200, 160, 140), np.float32)
+    ridge = np.full((512, 512, 3), (225, 180, 150), np.float32)
+    ridge[135:143, 200:312] -= 60
+    ridge[295:305, 236:276] -= 60  # on the nose
+    out, mask = masks.relief(ridge, new, labels)
+    assert out[139, 256, 0] < 160 and abs(out[170, 160, 0] - 200) < 12
+    assert mask[139, 256] > 0.9 and mask[300, 256] < 0.01
+
+
+def test_process_leaves_kept_parts_alone(monkeypatch):
+    frame = np.random.default_rng(0).integers(0, 255, (512, 512, 3), dtype=np.uint8)
+    face = analysis.Face(bbox=np.float32([100, 70, 400, 470]), kps=np.float32([[195, 230], [317, 230], [256, 300], [215, 385], [297, 385]]), score=1.0)
+    eye = np.array([[1, 0, 0], [0, 1, 0]], np.float32)
+    monkeypatch.setattr(pipeline.swapper, "swap_crop", lambda *a, **k: (np.zeros((512, 512, 3), np.float32), np.zeros((512, 512, 3), np.float32), None, eye))
+    monkeypatch.setattr(pipeline, "warp_face", lambda f, kps, template, size: (f, eye))
+    monkeypatch.setattr(pipeline.masks, "parse", lambda *a, **k: _labels())
+    ident = facemodel.Identity(np.ones(512, np.float32))
+    r = pipeline.process(frame, [ident], pipeline.Options(keep=["eyes"]), detected_faces=[face])
+    assert (r.image[230, 195] == frame[230, 195]).all() and r.image[140, 256].max() == 0
+    assert r.face_mask[230, 195] < 0.01 and r.face_mask[140, 256] > 0.9
+
+
+def test_keep_mask_finds_a_nose_stud_but_not_the_nostrils():
+    labels, face = _labels(), np.full((512, 512, 3), (215, 170, 145), np.float32)
+    for x in (243, 269):
+        cv2.circle(face, (x, 335), 6, (60, 40, 34), -1)
+    assert masks.keep_mask(face, labels, ["accessories"]).max() < 0.01
+    cv2.circle(face, (276, 318), 6, (205, 210, 220), -1)
+    cv2.circle(face, (240, 420), 5, (220, 180, 60), -1)
+    kept = masks.keep_mask(face, labels, ["accessories"])
+    assert kept[318, 276] > 0.6 and kept[420, 240] > 0.6 and kept[335, 243] < 0.05
+    labels[215:225, 170:340] = 6  # glasses, as the parser marks them
+    assert masks.keep_mask(face, labels, ["accessories"])[220, 256] > 0.9
+
+
+def test_match_style_takes_colour_and_flatness_but_not_shape():
+    from lib_visage_simple import style
+    rng, labels = np.random.default_rng(0), _labels()
+    old = np.full((512, 512, 3), (150, 170, 215), np.float32)  # blue light, flat colour
+    new = np.full((512, 512, 3), (215, 170, 145), np.float32) + rng.normal(0, 9, (512, 512, 1))  # warm photo skin
+    out = style.match(old, new, labels, labels, 1.0)
+    skin = style._inside(labels, style.SKIN, 12)
+    assert np.abs(out[skin].mean(0) - old[skin].mean(0)).max() < 6
+    assert out[skin].std(0).max() < 0.5 * new[skin].std(0).max()
+    assert style.match(old, new, labels, labels, 0) is new
+
+
+def test_match_style_ignores_drawn_outlines():
+    from lib_visage_simple import style
+    labels = _labels()
+    old = np.full((512, 512, 3), (230, 190, 170), np.float32)
+    new = old * np.linspace(0.85, 1.05, 512, dtype=np.float32)[None, :, None]
+    for y in range(150, 460, 40):
+        cv2.line(old, (110, y), (400, y), (20, 15, 15), 2)
+    out = style.match(old, new, labels, labels, 1.0)
+    assert out[style._inside(labels, style.SKIN, 12)].min() > 110  # no dirty patches

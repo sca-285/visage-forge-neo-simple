@@ -38,7 +38,7 @@ def test_presets_and_fixes_use_real_settings_and_models():
     for diff, _ in list(looks.PRESETS.values()) + list(looks.FIXES.values()):
         assert set(diff) <= set(looks.PRESET_KEYS)
         for key in ("swapper", "restorer"):
-            assert diff.get(key, "hyperswap_1a_256") in models.REGISTRY
+            assert diff.get(key, "hyperswap_1a_256") in models.REGISTRY or (key, diff[key]) == ("restorer", "none")
 
 
 def test_natural_preset_respects_a_user_configured_default_swapper():

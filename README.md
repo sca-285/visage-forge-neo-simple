@@ -14,6 +14,8 @@ This is a fork of **[Visage for Forge Neo](https://github.com/eduardoabreu81/vis
 - **Five focused tabs**: Main for everyday swap settings; Faces for the separate Source and Target controls; Mask for masking; Enhance for the separate Restore and Refine groups; Tools for quick fixes, preset management, models and runtime diagnostics.
 - **Click the face to swap** on a test image, then **Try swap** without generating. **Last generated** loads the last picture of the tab, before any swap.
 - **Presets** that you can still change by hand. The panel lists what you changed, and removing an item from that list resets it. You can save your own.
+- **Match picture style** (Main tab): the new face takes its skin colour, light, shading steps and grain from the face the picture had, so it fits paintings, renders and cartoons better. It needs no checkpoint. The Art, anime preset adds a refine that redraws the eyes and lines in the style of the picture.
+- **Keep from the picture** (Mask tab, or the Fantasy preset): eyes, mouth and fangs, tattoos and scars, ridges and scales, glasses, piercings and jewellery, horns. Neither the swap nor the restorer paints over them. Keeping more costs likeness.
 - **Quick fixes in Tools**: tick what looks wrong and Visage Simple changes the settings and says which.
 - **Checks** before you generate: no source, a face number that does not exist, how much will be downloaded.
 - **Tips** alongside the setting groups, and one line that says what the next picture will get.
@@ -38,11 +40,13 @@ Both can be installed. They share the downloaded models and the face models. Whe
 
 | Preset | For | What it sets |
 | :--- | :--- | :--- |
-| Natural | most pictures | HyperSwap 1A, boost 2x, GFPGAN 0.6 |
+| Natural | most pictures | HyperSwap 1A, boost 2x, GFPGAN 0.6, match style 0.6 |
 | Likeness | the strongest likeness | inswapper 128 |
 | Older skin | wrinkles, stubble | HyperSwap 1C |
 | Full beard | a beard on the source | HyperSwap 1C, refine 0.5, extended 40% below the jaw |
 | Close-up | a face that fills the picture | boost 4x, GPEN-BFR 1024, Face boost, refine 0.45, skin texture 1 |
+| Art, anime | paintings, cartoons, 3D renders | match style 1, no restorer, refine 0.4 without a second swap |
+| Fantasy | tattoos, fangs, horns, odd eyes | Keep from the picture: everything |
 | Black and white | black and white, strong grading | Match skin tone |
 
 ## Swap Models

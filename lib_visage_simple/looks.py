@@ -14,11 +14,11 @@ from . import analysis, hashes, masks, models
 # Tab -> its settings. Each setting lives in one place; Main holds the ones most pictures need.
 SECTIONS = {
     # These are the four tabs that contain settings. Fixes and model/preset management live in Tools.
-    "Main": ["swapper", "pixel_boost", "strength", "restorer", "restorer_visibility", "refine_denoise",
+    "Main": ["swapper", "pixel_boost", "strength", "match_style", "restorer", "restorer_visibility", "refine_denoise",
              "mask_occlusion", "keep_mouth", "color_match", "refine"],
     "Faces": ["source_indexes", "target_indexes", "sort_order", "gender", "swap_generated", "swap_init",
               "detector", "det_threshold", "det_size", "min_face_size", "try_rotations"],
-    "Mask": ["mask_blur", "occluder", "mask_box", "mask_model", "pad_top", "pad_right", "pad_bottom", "pad_left",
+    "Mask": ["keep", "keep_sensitivity", "mask_blur", "occluder", "mask_box", "mask_model", "pad_top", "pad_right", "pad_bottom", "pad_left",
              "mask_region", "region_dilate", "regions"],
     "Enhance": ["restore_guard", "codeformer_weight", "face_boost", "refine_prompt", "refine_negative", "refine_texture",
                 "refine_extend_down", "refine_steps", "refine_padding", "refine_sampler", "refine_scheduler", "refine_cfg",
@@ -32,10 +32,12 @@ LABELS = {
     "detector": "Detector", "det_threshold": "Confidence", "det_size": "Detection size",
     "try_rotations": "Detect rotated / lying faces", "min_face_size": "Ignore faces smaller than (px)",
     "swapper": "Swap model", "pixel_boost": "Pixel boost", "strength": "Identity strength", "color_match": "Match skin tone to target",
+    "match_style": "Match picture style",
     "mask_occlusion": "Occlusion (hands, hair, objects)", "occluder": "Occlusion model", "keep_mouth": "Keep target mouth",
     "mask_model": "Swapper mask (HyperSwap)", "mask_box": "Feathered box", "mask_blur": "Box feather",
     "pad_top": "Pad top %", "pad_right": "Pad right %", "pad_bottom": "Pad bottom %", "pad_left": "Pad left %",
     "mask_region": "Face parsing regions", "region_dilate": "Grow / shrink regions (px)", "regions": "Regions to replace",
+    "keep": "Keep from the picture", "keep_sensitivity": "Marking sensitivity",
     "restorer": "Face restorer", "restorer_visibility": "Restorer visibility", "codeformer_weight": "CodeFormer fidelity",
     "face_boost": "Face boost", "restore_guard": "Likeness guard",
     "refine": "Refine with checkpoint (small extra img2img)", "refine_denoise": "Refine denoise", "refine_prompt": "Refine prompt",
@@ -50,7 +52,10 @@ HELP = {
     "det_threshold": "Lower it when a face is missed.",
     "pixel_boost": "Sharper face, slower. Matters most for 128 px models.",
     "strength": "1 is the source face, lower keeps more of the target.",
+    "match_style": "Skin colour, light, shading and grain from the picture. 1 for art, 0 for the swap as it is.",
     "mask_region": "Swaps only the parts you tick.",
+    "keep": "What your prompt drew and the swap must not paint over. The more you keep, the less it looks like the source.",
+    "keep_sensitivity": "Higher finds fainter markings and piercings. Too high keeps normal skin.",
     "restorer_visibility": "How much of the restored face shows.",
     "face_boost": "Restores inside the swap crop. Sharper on big faces.",
     "restore_guard": "Eases the restorer when the face drifts from the source. 0 is off, 0.02-0.03 works well.",
@@ -62,9 +67,10 @@ HELP = {
 
 # What the panel opens with. Upstream's README calls this "Natural" and says it is the default.
 BASE = {
-    "swapper": "hyperswap_1a_256", "pixel_boost": "2x", "strength": 1.0, "color_match": False,
+    "swapper": "hyperswap_1a_256", "pixel_boost": "2x", "strength": 1.0, "match_style": 0.6, "color_match": False,
     "mask_occlusion": False, "occluder": "xseg_1", "keep_mouth": False, "mask_model": True, "mask_box": True, "mask_blur": 0.3,
     "pad_top": 0, "pad_right": 0, "pad_bottom": 0, "pad_left": 0,
+    "keep": [], "keep_sensitivity": 0.5,
     "mask_region": False, "region_dilate": 0, "regions": list(masks.DEFAULT_REGIONS),
     "restorer": "gfpgan_1.4", "restorer_visibility": 0.6, "codeformer_weight": 0.5, "face_boost": False, "restore_guard": 0.0,
     "refine": False, "refine_denoise": 0.15, "refine_reswap": True, "refine_texture": 0.0, "refine_extend_down": 0,
@@ -84,6 +90,11 @@ PRESETS = {
                    "Swap models stop at the jaw, so your checkpoint draws the rest. Describe the beard in Refine prompt."),
     "Close-up": ({"pixel_boost": "4x", "restorer": "gpen_bfr_1024", "face_boost": True, "refine": True, "refine_denoise": 0.45,
                   "refine_texture": 1.0}, "For a face that fills the picture. Brings back pores and lashes. The slowest preset."),
+    "Art, anime": ({"match_style": 1.0, "restorer": "none", "refine": True, "refine_denoise": 0.4, "refine_reswap": False,
+                    "refine_padding": 128}, "Your checkpoint redraws the new face in the style of the picture. "
+                                            "Less likeness: lower Refine denoise to get more back."),
+    "Fantasy": ({"keep": list(masks.KEEP)}, "Keeps what the prompt drew: eyes, fangs, tattoos, piercings, horns. "
+                                            "Untick in Mask what you don't need, for more likeness."),
     "Black and white": ({"color_match": True}, "Matches the tone of the picture. Also for strong colour grading."),
 }
 
@@ -97,8 +108,14 @@ FIXES = {
     "It looks pasted on": ({"refine": True, "refine_denoise": 0.25},
                            "Your checkpoint now repaints the face lightly to pick up the light and grain, at denoise 0.25. "
                            "With a turbo model, lower it to 0.10-0.15."),
+    "The style doesn't match (art, anime, 3D)": ({"match_style": 1.0, "refine": True, "refine_denoise": 0.4, "refine_reswap": False,
+                                                  "refine_padding": 128},
+                                                 "The face now takes its colours, shading and detail from the picture, and your checkpoint "
+                                                 "redraws it at denoise 0.4. Raise it for a stronger style, lower it for more likeness."),
     "A hand or hair got covered": ({"mask_occlusion": True}, "Hands, hair, glasses and microphones now stay in front of the face."),
     "The skin colour is off": ({"color_match": True}, "The new face now takes its tone from the picture."),
+    "Tattoos, fangs, horns or piercings vanished": ({"keep": list(masks.KEEP)},
+                                         "Eyes, mouth, markings, ridges, jewellery and horns now stay as your prompt drew them. Untick in Mask what you don't need."),
     "The mouth or teeth look odd": ({"keep_mouth": True}, "The mouth now stays as it was generated."),
 }
 
@@ -107,12 +124,16 @@ GUIDES = {
              "<b>AlphaFace</b>: newest, strong likeness. <b>ReSwapper</b>: keeps more of the target. <b>HiFiFace</b>: keeps the face shape. "
              "<b>SimSwap</b>: older. <b>GHOST</b>: permissive licence.",
              "GFPGAN at 0.6 suits most pictures. GPEN-BFR 1024 with Face boost (Enhance tab) is sharper for close-ups.",
+             "<b>Match picture style</b> works without the checkpoint: it fits the colours, shading and detail, not the shapes. "
+             "For drawn eyes and lines use Refine too, at 0.35-0.5 with Swap again after refining off (Enhance).",
              "Refine picks up the light and grain of the picture: denoise 0.2-0.3, or 0.10-0.15 with turbo models."],
     "Faces": ["One sharp, front-facing source photo is enough. Three to five photos of the same person hold the likeness better.",
               "Two people at once: use one source photo that shows both and set Source face index to <code>0,1</code>. They go to target faces in the order you list them.",
               "<b>large-small</b> numbering can change from one seed to the next. <b>left-right</b> is steadier when people stand side by side.",
               "A target face is missed: lower Confidence or turn on rotated faces."],
     "Mask": ["Occlusion (Main) keeps hands, hair, glasses and microphones in front of the face.",
+             "<b>Keep from the picture</b> is for fantasy faces. The restorer leaves those parts alone too. Fully blue or green skin: "
+             "add Match skin tone (Main). A detail it misses: raise Marking sensitivity, or lower Identity strength (Main).",
              "A visible edge around the face: raise Box feather."],
     "Enhance": ["Restoration settings work when Face restorer in Main is on. Restorers can make a face generic; a Likeness guard of 0.02-0.03 holds them back.",
                 "Refinement settings work when Refine with checkpoint in Main is on.",
@@ -135,6 +156,8 @@ def applies(key: str, v: dict) -> bool:
         return _has_restorer(v)
     if key == "codeformer_weight":
         return v.get("restorer") == "codeformer"
+    if key == "keep_sensitivity":
+        return bool({"markings", "accessories"} & set(v.get("keep") or []))
     if key == "refine_denoise":
         return bool(v.get("refine"))
     return True
@@ -236,7 +259,7 @@ def needed_models(v: dict, sfw: bool = False) -> list[str]:
             need.append(spec.extra["converter"])
         if v.get("mask_occlusion"):
             need.append(v.get("occluder") or "xseg_1")
-        if v.get("mask_region") or v.get("keep_mouth"):
+        if v.get("mask_region") or v.get("keep_mouth") or v.get("keep") or float(v.get("match_style") or 0) > 0:
             need.append("bisenet_resnet_34")
     else:
         need.remove("arcface_w600k_r50")
@@ -279,7 +302,8 @@ def checks(v: dict, *, has_source: bool, face_count: int | None = None, original
         warn.append("Restore only needs a face restorer.")
     if not v.get("swap_generated", True) and not v.get("swap_init"):
         warn.append("Swap in generated image is off, so nothing will be swapped. Turn it on in Faces.")
-    if v.get("refine") and not restore_only and float(v.get("refine_denoise") or 0) > 0.3 and not v.get("refine_reswap", True):
+    if v.get("refine") and not restore_only and float(v.get("refine_denoise") or 0) > 0.3 and not v.get("refine_reswap", True) \
+            and float(v.get("match_style") or 0) < 0.9:  # for art that is the point
         warn.append("Refine denoise is high and Swap again after refining is off, so the likeness will fade.")
     missing = [k for k in needed_models(v, sfw) if not models.is_downloaded(k)]
     if missing and auto_download:

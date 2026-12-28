@@ -20,3 +20,4 @@
 .visage-simple .vs-checks { margin-bottom: 0; }
 .visage-simple .vs-models { max-height: 340px; overflow: auto; }
 .visage-simple .vs-grid [data-testid="block-info"] ~ *, .visage-simple .vs-grid .head span { white-space: normal !important; }
+.visage-simple .vs-wide { grid-column: 1 / -1; }
