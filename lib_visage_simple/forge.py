@@ -6,6 +6,7 @@ Only import this module from inside Forge.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import io
 import os
@@ -18,7 +19,7 @@ from PIL import Image
 
 from modules import paths, shared
 
-from . import facemodel, models, ortenv, pipeline, presets, runtime
+from . import facemodel, models, ortenv, pipeline, presets, references, runtime
 
 SECTION = ("visage_simple", "Visage Simple")
 
@@ -241,6 +242,7 @@ class RefineSettings:
     distilled_cfg_scale: float
     outpath_samples: str
     outpath_grids: str
+    editing: bool = False  # the generation is an edit with reference pictures: the refine keeps Forge's own handling
 
 
 def refine_settings_from_p(p, index: int, steps: int, prompt: str, negative: str) -> RefineSettings:
@@ -264,6 +266,7 @@ def refine_settings_from_p(p, index: int, steps: int, prompt: str, negative: str
         distilled_cfg_scale=getattr(p, "distilled_cfg_scale", 3.5),
         outpath_samples=p.outpath_samples,
         outpath_grids=p.outpath_grids,
+        editing=references.in_use(shared.sd_model, references.forge_state()),
     )
 
 
@@ -351,7 +354,8 @@ def refine(settings: RefineSettings, image: Image.Image, face_mask: np.ndarray, 
     i2i.script_args = []
     i2i._visage_simple_nested = True
     try:
-        processed = process_images(i2i)
+        with contextlib.nullcontext() if settings.editing else references.hidden(shared.sd_model, references.forge_state(), i2i):
+            processed = process_images(i2i)
     finally:
         i2i.close()
     if processed is not None and processed.images:

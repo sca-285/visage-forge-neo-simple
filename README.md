@@ -2,7 +2,7 @@
 
 Swap, restore and refine faces in [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo) and [reForge](https://github.com/Panchovix/stable-diffusion-webui-reForge), with a panel that is easier to find your way around.
 
-This is a fork of **[Visage for Forge Neo](https://github.com/eduardoabreu81/visage-forge-neo)** by eduardoabreu81 (version 0.6.2). The swap pipeline and the models are the original's. The panel, presets, guides and checks are new (December 2026).
+This is a fork of **[Visage for Forge Neo](https://github.com/eduardoabreu81/visage-forge-neo)** by eduardoabreu81 (version 0.6.3). The swap pipeline and the models are the original's. The panel, presets, guides and checks are new (December 2026).
 
 <p align="center"><img src=".github/images/panel.png" alt="The Visage Simple panel: the source and a test image side by side, then presets, then the settings in five tabs" width="560"></p>
 
